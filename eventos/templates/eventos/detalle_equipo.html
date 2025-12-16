@@ -1,0 +1,99 @@
+{% extends 'eventos/base.html' %}
+
+{% block title %}Detalle de Equipo - Sistema de Eventos Deportivos{% endblock %}
+
+{% block content %}
+{% if equipo %}
+<div class="row">
+    <div class="col-md-8">
+        <h1>{{ equipo.nombre }}</h1>
+        <div class="card mt-4">
+            <div class="card-body">
+                <h5 class="card-title">Información del Equipo</h5>
+                <p><strong>Deporte:</strong> {{ equipo.deporte.nombre }}</p>
+                <p><strong>Descripción:</strong> {{ equipo.descripcion|default:"Sin descripción" }}</p>
+                <p><strong>Fecha de Creación:</strong> {{ equipo.fecha_creacion|date:"d/m/Y H:i" }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Acciones</h5>
+                <a href="{% url 'eventos:editar_equipo' equipo.pk %}" class="btn btn-warning w-100 mb-2">Editar</a>
+                <a href="{% url 'eventos:eliminar_equipo' equipo.pk %}" class="btn btn-danger w-100 mb-2">Eliminar</a>
+                <a href="{% url 'eventos:lista_equipos' %}" class="btn btn-secondary w-100">Volver a Lista</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if equipo.participantes.all %}
+<div class="row mt-4">
+    <div class="col-12">
+        <h3>Participantes del Equipo ({{ equipo.participantes.count }})</h3>
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Email</th>
+                        <th>Teléfono</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for participante in equipo.participantes.all %}
+                    <tr>
+                        <td>{{ participante.nombre_completo }}</td>
+                        <td>{{ participante.email }}</td>
+                        <td>{{ participante.telefono|default:"-" }}</td>
+                        <td>
+                            <a href="{% url 'eventos:detalle_participante' participante.pk %}" class="btn btn-sm btn-info">Ver</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if equipo.eventos.all %}
+<div class="row mt-4">
+    <div class="col-12">
+        <h3>Eventos en los que Participa ({{ equipo.eventos.count }})</h3>
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Fecha</th>
+                        <th>Lugar</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for evento in equipo.eventos.all %}
+                    <tr>
+                        <td>{{ evento.nombre }}</td>
+                        <td>{{ evento.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ evento.lugar }}</td>
+                        <td>
+                            <a href="{% url 'eventos:detalle_evento' evento.pk %}" class="btn btn-sm btn-info">Ver</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% else %}
+<div class="alert alert-warning">
+    Equipo no encontrado.
+</div>
+{% endif %}
+{% endblock %}

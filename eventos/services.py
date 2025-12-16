@@ -1,8 +1,8 @@
 from typing import Optional, List
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from .models import Deporte, Evento, Participante
-from .repositories import DeporteRepository, EventoRepository, ParticipanteRepository
+from .models import Deporte, Evento, Participante, Equipo
+from .repositories import DeporteRepository, EventoRepository, ParticipanteRepository, EquipoRepository
 
 
 class DeporteService:
@@ -306,4 +306,158 @@ class EventoService:
             raise ValidationError(f"No se encontró el participante con ID {participante_id}")
 
         return EventoRepository.remover_participante(evento_id, participante_id)
+
+    @staticmethod
+    def inscribir_equipo(evento_id: int, equipo_id: int, numero_inscripcion: str = None) -> bool:
+        """Inscribir un equipo en un evento"""
+        evento = EventoRepository.get_by_id(evento_id)
+        if not evento:
+            raise ValidationError(f"No se encontró el evento con ID {evento_id}")
+
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        # Validar que el equipo pertenezca al mismo deporte que el evento
+        if equipo.deporte_id != evento.deporte_id:
+            raise ValidationError(f"El equipo '{equipo.nombre}' pertenece al deporte '{equipo.deporte.nombre}', pero el evento es para '{evento.deporte.nombre}'")
+
+        # Validar que el equipo no esté ya inscrito
+        if evento.equipos.filter(pk=equipo_id).exists():
+            raise ValidationError(f"El equipo '{equipo.nombre}' ya está inscrito en este evento")
+
+        # Validar que el evento no haya pasado
+        if evento.fecha < timezone.now():
+            raise ValidationError("No se pueden inscribir equipos a eventos pasados")
+
+        EventoRepository.agregar_equipo(evento_id, equipo_id, numero_inscripcion)
+        return True
+
+    @staticmethod
+    def desinscribir_equipo(evento_id: int, equipo_id: int) -> bool:
+        """Desinscribir un equipo de un evento"""
+        evento = EventoRepository.get_by_id(evento_id)
+        if not evento:
+            raise ValidationError(f"No se encontró el evento con ID {evento_id}")
+
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        return EventoRepository.remover_equipo(evento_id, equipo_id)
+
+
+class EquipoService:
+    """Servicio con lógica de negocio para Equipo"""
+
+    @staticmethod
+    def obtener_todos():
+        """Obtener todos los equipos"""
+        return EquipoRepository.get_all()
+
+    @staticmethod
+    def obtener_por_id(equipo_id: int) -> Optional[Equipo]:
+        """Obtener un equipo por su ID"""
+        return EquipoRepository.get_by_id(equipo_id)
+
+    @staticmethod
+    def obtener_por_deporte(deporte_id: int):
+        """Obtener equipos por deporte"""
+        return EquipoRepository.get_by_deporte(deporte_id)
+
+    @staticmethod
+    def crear(nombre: str, deporte_id: int, descripcion: str = None) -> Equipo:
+        """Crear un nuevo equipo con validaciones de negocio"""
+        # Validar que el nombre no esté vacío
+        if not nombre or not nombre.strip():
+            raise ValidationError("El nombre del equipo es obligatorio")
+
+        # Validar que el deporte exista
+        deporte = DeporteRepository.get_by_id(deporte_id)
+        if not deporte:
+            raise ValidationError(f"No se encontró el deporte con ID {deporte_id}")
+
+        # Validar que no exista un equipo con el mismo nombre en el mismo deporte
+        nombre_limpio = nombre.strip()
+        equipo_existente = EquipoRepository.get_by_nombre_y_deporte(nombre_limpio, deporte_id)
+        if equipo_existente:
+            raise ValidationError(f"Ya existe un equipo con el nombre '{nombre_limpio}' en el deporte '{deporte.nombre}'")
+
+        return EquipoRepository.create(nombre=nombre_limpio, deporte_id=deporte_id, descripcion=descripcion)
+
+    @staticmethod
+    def actualizar(equipo_id: int, nombre: str = None, deporte_id: int = None, descripcion: str = None) -> Equipo:
+        """Actualizar un equipo existente con validaciones"""
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        # Validar nombre si se proporciona
+        if nombre:
+            nombre_limpio = nombre.strip()
+            if not nombre_limpio:
+                raise ValidationError("El nombre del equipo no puede estar vacío")
+
+            # Validar deporte (usar el actual si no se proporciona)
+            deporte_id_actual = deporte_id if deporte_id else equipo.deporte_id
+            equipo_existente = EquipoRepository.get_by_nombre_y_deporte(nombre_limpio, deporte_id_actual)
+            if equipo_existente and equipo_existente.pk != equipo_id:
+                raise ValidationError(f"Ya existe otro equipo con el nombre '{nombre_limpio}' en este deporte")
+
+        # Validar deporte si se proporciona
+        if deporte_id:
+            deporte = DeporteRepository.get_by_id(deporte_id)
+            if not deporte:
+                raise ValidationError(f"No se encontró el deporte con ID {deporte_id}")
+
+        return EquipoRepository.update(equipo, nombre=nombre, deporte_id=deporte_id, descripcion=descripcion)
+
+    @staticmethod
+    def eliminar(equipo_id: int) -> bool:
+        """Eliminar un equipo con validaciones"""
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        # Validar que el equipo no tenga participantes activos
+        if equipo.participantes.exists():
+            raise ValidationError("No se puede eliminar un equipo que tiene participantes")
+
+        # Validar que el equipo no esté inscrito en eventos futuros
+        eventos_futuros = equipo.eventos.filter(fecha__gte=timezone.now())
+        if eventos_futuros.exists():
+            raise ValidationError("No se puede eliminar un equipo inscrito en eventos futuros")
+
+        return EquipoRepository.delete(equipo_id)
+
+    @staticmethod
+    def agregar_participante(equipo_id: int, participante_id: int) -> bool:
+        """Agregar un participante a un equipo"""
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        participante = ParticipanteRepository.get_by_id(participante_id)
+        if not participante:
+            raise ValidationError(f"No se encontró el participante con ID {participante_id}")
+
+        # Validar que el participante no esté ya en el equipo
+        if equipo.participantes.filter(pk=participante_id).exists():
+            raise ValidationError(f"El participante '{participante.nombre_completo}' ya pertenece a este equipo")
+
+        EquipoRepository.agregar_participante(equipo_id, participante_id)
+        return True
+
+    @staticmethod
+    def remover_participante(equipo_id: int, participante_id: int) -> bool:
+        """Remover un participante de un equipo"""
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        participante = ParticipanteRepository.get_by_id(participante_id)
+        if not participante:
+            raise ValidationError(f"No se encontró el participante con ID {participante_id}")
+
+        return EquipoRepository.remover_participante(equipo_id, participante_id)
 

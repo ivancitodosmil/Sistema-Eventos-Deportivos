@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from .models import Deporte, Evento, Participante
+from .models import Deporte, Evento, Participante, Equipo
 
 
 class DeporteForm(forms.ModelForm):
@@ -152,4 +152,39 @@ class EventoForm(forms.ModelForm):
             if fecha < timezone.now():
                 raise ValidationError("No se pueden crear eventos en el pasado")
         return fecha
+
+
+class EquipoForm(forms.ModelForm):
+    """Formulario para crear y editar Equipos"""
+
+    class Meta:
+        model = Equipo
+        fields = ['nombre', 'deporte', 'descripcion']
+        widgets = {
+            'nombre': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Ingrese el nombre del equipo'
+            }),
+            'deporte': forms.Select(attrs={
+                'class': 'form-control'
+            }),
+            'descripcion': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Ingrese una descripción del equipo (opcional)'
+            })
+        }
+        labels = {
+            'nombre': 'Nombre del Equipo',
+            'deporte': 'Deporte',
+            'descripcion': 'Descripción'
+        }
+
+    def clean_nombre(self):
+        nombre = self.cleaned_data.get('nombre')
+        if nombre:
+            nombre = nombre.strip()
+            if not nombre:
+                raise ValidationError("El nombre no puede estar vacío")
+        return nombre
 
